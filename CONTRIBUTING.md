@@ -67,3 +67,21 @@ CLI 命令表位于 `src/main/cli/commands/<域>.ts`，`src/main/cli/command-tab
 1. Fork 本仓库并从 `main` 创建分支（如 `feat/xxx` 或 `fix/xxx`）。
 2. 完成代码与对应单测，确保本地 `npx tsc --noEmit -p tsconfig.node.json`、`npx tsc --noEmit -p tsconfig.web.json` 与 `npm test` 全部通过。
 3. 提交 PR 并按模板填写改动背景、实现要点与实测输出。
+
+## 5. 截图与配图的造数数据
+
+官网配图、社媒宣传图、CHANGELOG 配图**共用同一套造数数据**，入口只有一处：
+
+```bash
+node scripts/demo-seed.mjs --data-dir .tmp-check/<名字>/data
+```
+
+它固定造出三个项目 + 八条不同状态的事项 + 一条带图评论 + 一条待审批记录。**别再各任务各造一套**——每批换一组项目名，几组图并排看就是三个产品。取景与合成脚本随各批图放在 `outputs/`（不进版本控制）。
+
+## 6. 打包与交付
+
+`npm run dist` 产出的安装包在对外交付前要满足这几条：
+
+- **先升 `package.json` 的版本号再打包**——版本号是产物的身份，事后再补就对不上了。
+- **打包后跑一遍自证**：`node resources/cli/deskpartner.cjs doctor`。
+- **静默安装路径必须纯 ASCII**：NSIS 的 `/D=` 在中文路径下会字节错乱，生成乱码目录。

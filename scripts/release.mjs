@@ -51,7 +51,7 @@
  * 现在四件都收进这条链（版本号联动是 1.0.107 后补的第四件，卡 5cc426b9）：
  *   - 升版本：脚本按补丁位 +1 写 package.json（`--to x.y.z` 显式指定），
  *     写后回读核对；
- *   - 版本号联动（卡 5cc426b9）：升号的**同一步**把 README / AGENTS 的当前态版本号
+ *   - 版本号联动（卡 5cc426b9）：升号的**同一步**把 README 的当前态版本号
  *     改对并复核 —— 以前升完号文档就落后一版，而没有任何一步会因此变红；
  *   - 测试：**默认执行**（`--skip-tests` 显式跳过，跳过要自报"没过测试闸门"）；
  *   - 登记：发版**最后一步强制**执行 `release add`（缺摘要在前置就报错中止），
@@ -490,7 +490,7 @@ head(
 /**
  * 为什么"升号"这一跳必须同时负责改文档：
  *
- * 升完版本号那一刻，README / AGENTS 里的当前态**确实**落后一版。补一道只核不改的闸门，
+ * 升完版本号那一刻，README 里的当前态**确实**落后一版。补一道只核不改的闸门，
  * 每次发版都会被它真红一次 —— 于是要么每次要人先手改两行（等于没治），要么人学会绕过它。
  * 所以这一跳既改写、又复核：`--fix-source` 只动**源码文本就能定**的版本类字段
  * （`package.json` 的版本、`DB_VERSION`），不碰命令数 —— 那一刻跑着的应用必然还是上一版，
@@ -499,7 +499,7 @@ head(
  * 命令数那边的漂移由 `npm test` 里的**源码侧**用例拦（本脚本第 1 步就跑 `npm test`），
  * 也就是说：入口文档跟事实不同源，这个包发不出来。
  */
-head('入口文档当前态（README / AGENTS 的版本号与 schema）同步')
+head('入口文档当前态（README 的版本号与 schema）同步')
 {
   if (DRY) {
     console.log('  （--dry-run）跳过：不改入口文档')
@@ -512,7 +512,7 @@ head('入口文档当前态（README / AGENTS 的版本号与 schema）同步')
     if (code !== 0) {
       die(
         '入口文档的版本号没有同步成当前源码事实',
-        '升号这一跳负责把 README / AGENTS 的当前态改对；它失败了先修，别往下走'
+        '升号这一跳负责把 README 的当前态改对；它失败了先修，别往下走'
       )
     }
   }
@@ -787,7 +787,7 @@ if (costs.length > 1) {
 }
 if (version !== currentVersion && !DRY) {
   console.log(
-    `\n  下一步：git add package.json README.md AGENTS.md && git commit -m "release: ${version}"\n` +
+    `\n  下一步：git add package.json README.md && git commit -m "release: ${version}"\n` +
       `  （版本号与入口文档的当前态都要提交，这个包才指得回源码；\n` +
       `   不提交的话下一次发版会被"工作区不干净"拦下）`
   )

@@ -3,7 +3,7 @@
  *
  * ## 为什么判据要单独一份
  *
- * 同一件事（README / AGENTS 的当前态数字对不对）现在有两个闸门要看：
+ * 同一件事（README 的当前态数字对不对）现在有两个闸门要看：
  *
  * - `scripts/verify-current-facts.mjs` —— **运行时**事实：命令表问跑着的应用（`dp schema`）
  * - `tests/main/cli/entry-docs-current-facts-5cc426b9.test.ts` —— **源码**事实：
@@ -15,24 +15,28 @@
  *
  * ## 判据的形状
  *
- * 1. **位置已知的四格 + 一行**：README 的 `| 代码版本 |` / `| schema |` /
- *    `| CLI |` / `| MCP |` 四格，加 AGENTS 的「当前状态」一行。逐格核**且要求它还在**
- *    —— 有人把整行改写成别的措辞时这里必须红，不能静默失守。
- * 2. **加粗的当前态计数**：两份文档陈述当前态时一律加粗（`**67 条命令**`），
+ * 1. **位置已知的四格**：README 的 `| 代码版本 |` / `| schema |` /
+ *    `| CLI |` / `| MCP |` 四格。逐格核**且要求它还在**
+ *    —— 有人把整格改写成别的措辞时这里必须红，不能静默失守。
+ * 2. **加粗的当前态计数**：入口文档陈述当前态时一律加粗（`**67 条命令**`），
  *    而"手跑 8 条命令"这类叙述不带加粗 —— 拿裸数字去匹配会把它们一并误伤
  *    （假闸门比没闸门更糟）。
  * 3. **引用块与代码块跳过**：历史发版记录在入口文档里都写成引用块，
  *    那里允许保留历史数字 —— 见 `docs/generated/current-facts.md` 的使用规则。
- * 4. **唯一来源声明**：两份文档都必须写着 `RUNTIME_SOURCE_NOTE` 那一句。
+ * 4. **唯一来源声明**：入口文档必须写着 `RUNTIME_SOURCE_NOTE` 那一句。
  */
 
 /**
- * 入口文档（两份，一起核）
+ * 入口文档（只有 README.md 这一份）
  *
- * AGENTS.md 是 CRLF、README.md 是 LF —— 下面一律 `split('\n')` / `join('\n')`，
- * 不去动行尾（`\r` 留在行末当普通字符，正则都不带 `$`，不受影响）。
+ * 2026-12-02 起从两份收成一份：AGENTS.md 是本机的工作说明（怎么在这台机器上干活），
+ * 不属于对外契约面 —— 它在仓库里手抄的那份「当前状态」正是「两份真相」，
+ * 撤出仓库的同时把它从这份判据里去掉，顺带减掉一套盯着快照不烂的机器。
+ *
+ * 行尾一律 `split('\n')` / `join('\n')`，不去动：`\r` 留在行末当普通字符，
+ * 正则都不带 `$`，不受影响。
  */
-export const DOC_FILES = ['README.md', 'AGENTS.md']
+export const DOC_FILES = ['README.md']
 
 /**
  * 能力基线：命令表与 MCP 工具表的当前规模
@@ -46,7 +50,7 @@ export const CAPABILITY_BASELINE = {
   excludedMcpCommands: 7
 }
 
-/** CLI 当前事实的唯一运行时来源声明：两份入口文档都必须写着这一句 */
+/** CLI 当前事实的唯一运行时来源声明：入口文档必须写着这一句 */
 export const RUNTIME_SOURCE_NOTE = '以 `node out/cli/deskpartner.cjs schema` 的 `data.commands` 为准'
 
 /**
@@ -57,7 +61,7 @@ export const RUNTIME_SOURCE_NOTE = '以 `node out/cli/deskpartner.cjs schema` �
  * - `source`：源码文本就能定（`package.json` 的 version、`constants.ts` 的 `DB_VERSION`）
  * - `runtime`：得问跑着的应用（命令表）—— 应用比源码旧时，不能拿它改写文档
  *
- * 每条给两份正则（README 的表格格 / AGENTS 的「当前状态」一行），形状统一：
+ * 每条正则的形状统一：
  * **组 1 前缀、组 2 数字、组 3 后缀** —— 核与改用同一组边界，
  * 免得落进"核的时候认得出、改的时候改不动"。
  */
@@ -67,8 +71,7 @@ const FIELDS = [
     label: '代码版本',
     scope: 'source',
     re: {
-      'README.md': /^(\| 代码版本 \| \*\*)(\d+\.\d+\.\d+)(\*\*)/m,
-      'AGENTS.md': /(版本 \*\*)(\d+\.\d+\.\d+)(\*\*（本地 main）)/
+      'README.md': /^(\| 代码版本 \| \*\*)(\d+\.\d+\.\d+)(\*\*)/m
     }
   },
   {
@@ -76,8 +79,7 @@ const FIELDS = [
     label: 'schema 版本',
     scope: 'source',
     re: {
-      'README.md': /^(\| schema \| \*\*v)(\d+)(\*\*)/m,
-      'AGENTS.md': /(，schema \*\*v)(\d+)(\*\*，CLI)/
+      'README.md': /^(\| schema \| \*\*v)(\d+)(\*\*)/m
     }
   },
   {
@@ -85,8 +87,7 @@ const FIELDS = [
     label: 'CLI 命令数',
     scope: 'runtime',
     re: {
-      'README.md': /^(\| CLI \| \*\*)(\d+)( 条命令\*\*)/m,
-      'AGENTS.md': /(，CLI \*\*)(\d+)( 条命令\*\*)/
+      'README.md': /^(\| CLI \| \*\*)(\d+)( 条命令\*\*)/m
     }
   },
   {
@@ -94,13 +95,12 @@ const FIELDS = [
     label: 'MCP 工具数',
     scope: 'runtime',
     re: {
-      'README.md': /^(\| MCP \| \*\*)(\d+)( 个工具\*\*)/m,
-      'AGENTS.md': /(，MCP 工具 \*\*)(\d+)( 个\*\*)/
+      'README.md': /^(\| MCP \| \*\*)(\d+)( 个工具\*\*)/m
     }
   }
 ]
 
-/** 两份文档里"加粗的当前态计数"的三种写法（与正文陈述当前态的习惯一致） */
+/** 入口文档里"加粗的当前态计数"的三种写法（与正文陈述当前态的习惯一致） */
 const CLAIM_PATTERNS = [
   { key: 'cliCommands', re: /\*\*(\d+)\s*条命令\*\*/g },
   { key: 'mcpTools', re: /\*\*(\d+)\s*个工具\*\*/g },
@@ -159,13 +159,13 @@ function expectation(field, facts) {
 }
 
 /**
- * 核：两份入口文档的当前态事实对不对
+ * 核：入口文档的当前态事实对不对
  *
  * @returns 问题列表（空数组 = 通过）。**不抛异常** —— 调用方决定怎么报
  *          （脚本 throw 成一条命令的失败，用例断言成一条测试的失败）。
  */
-export function checkDocFacts({ readme, agents, facts, scope = 'all' }) {
-  const docs = { 'README.md': readme, 'AGENTS.md': agents }
+export function checkDocFacts({ readme, facts, scope = 'all' }) {
+  const docs = { 'README.md': readme }
   const problems = []
 
   for (const field of FIELDS) {
@@ -202,15 +202,15 @@ export function checkDocFacts({ readme, agents, facts, scope = 'all' }) {
 }
 
 /**
- * 改：按事实改写两份入口文档的当前态字段
+ * 改：按事实改写入口文档的当前态字段
  *
  * `scope: 'source'` 只改版本类字段（发版升号那一刻只能改这些 —— 命令数得问跑着的应用，
  * 而那一刻应用必然落后一版）。
  *
- * @returns `{ readme, agents, changed }`；`changed` 是"改了哪几处"的人话列表
+ * @returns `{ readme, changed }`；`changed` 是"改了哪几处"的人话列表
  */
-export function applyFactsToDocs({ readme, agents, facts, scope = 'all' }) {
-  const docs = { 'README.md': readme, 'AGENTS.md': agents }
+export function applyFactsToDocs({ readme, facts, scope = 'all' }) {
+  const docs = { 'README.md': readme }
   const changed = []
 
   for (const field of FIELDS) {
@@ -240,7 +240,7 @@ export function applyFactsToDocs({ readme, agents, facts, scope = 'all' }) {
     }
   }
 
-  return { readme: docs['README.md'], agents: docs['AGENTS.md'], changed }
+  return { readme: docs['README.md'], changed }
 }
 
 /**
@@ -283,7 +283,7 @@ export function renderGeneratedFacts(facts) {
     '',
     '## 使用规则',
     '',
-    '- README、AGENTS.md、Skill 和发布报告不得自行维护另一套当前数字。',
+    '- README、Skill 和发布报告不得自行维护另一套当前数字。',
     '- 历史发布记录可以保留历史数字，但必须明确属于历史版本。',
     '- 若本脚本失败，说明入口文档可能已经漂移；不得把失败当成“文档问题以后再修”。',
     ''

@@ -4,7 +4,8 @@
  * 守护阶段 1 的五项清理成果不回退：
  * 1. 内部过程文档（docs/plans|reviews|design|prototypes|prd|research、根目录演练报告等）不再受版本控制；
  * 2. 保留文件中不含内部协作者名与代号；
- * 3. 公开版 AGENTS.md 不含本机绝对路径与 wsl 黑名单私货；
+ * 3. **（2026-12-02 作废）**公开版 AGENTS.md 无本机路径 —— AGENTS.md 已撤出版本控制
+ *    （本机的工作说明不该是对外工件），这一项并入下面第 5 条的全仓扫描，覆盖面不变；
  * 4. 根目录 CHANGELOG.md 存在且作为 doc show releases 的出口文件；
  * 5. 保留文件中不含作者本机绝对路径（Users/L、2026/desk_partner、Programs 等）或私钥 token。
  *
@@ -264,11 +265,7 @@ describe('公开仓库内容清理与脱敏闸门（9aee52ce）', () => {
     expect(scanSanitizationViolations(textFiles)).toEqual([])
   })
 
-  it('3. 公开版 AGENTS.md 无本机路径，CHANGELOG.md 为有效产品更新日志', () => {
-    const agents = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8')
-    expect(agents).not.toMatch(/[C-Z]:[\\/]/i)
-    expect(agents).not.toMatch(/wsl\.exe/i)
-
+  it('3. CHANGELOG.md 为有效产品更新日志', () => {
     const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
     expect(changelog).toContain('# 更新日志（CHANGELOG）')
     expect(changelog).toContain('## 1.0.133')

@@ -4,7 +4,7 @@
  * ## 毛病一：它没有调用方 —— 现在有了
  *
  * 「入口文档数字漂了」以前只靠人手跑这一条命令发现，于是 1.0.107 实测就漂了一整版
- * （`package.json` 已是 1.0.107，README/AGENTS 还写 1.0.106，而没有任何一步因此变红）。
+ * （`package.json` 已是 1.0.107，README 还写 1.0.106，而没有任何一步因此变红）。
  * 现在文档侧的判据住在 `scripts/lib/current-facts.mjs`，**`npm test` 里有一份源码侧用例**
  * （`tests/main/cli/entry-docs-current-facts-5cc426b9.test.ts`）盯同一份判据 ——
  * 它直接 import 命令表，不需要构建产物、也不需要跑着的应用，所以没有"缺产物就假绿"的坑；
@@ -64,7 +64,6 @@ if (FIX_ALL && FIX_SOURCE) {
 }
 
 const readmePath = path.join(root, 'README.md')
-const agentsPath = path.join(root, 'AGENTS.md')
 const generatedPath = path.join(root, 'docs/generated/current-facts.md')
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -105,13 +104,11 @@ if (FIX_SOURCE) {
   const facts = { version: packageJson.version, schemaVersion }
   const fixed = applyFactsToDocs({
     readme: fs.readFileSync(readmePath, 'utf8'),
-    agents: fs.readFileSync(agentsPath, 'utf8'),
     facts,
     scope: 'source'
   })
   for (const item of fixed.changed) console.log(`  改写 ${item}`)
   if (fixed.changed.some((item) => item.startsWith('README.md'))) fs.writeFileSync(readmePath, fixed.readme)
-  if (fixed.changed.some((item) => item.startsWith('AGENTS.md'))) fs.writeFileSync(agentsPath, fixed.agents)
 
   // 改完必须复核：改不动（措辞变了、位置没了）时这里变红，而不是静默放过
   const problems = checkDocFacts({ ...fixed, facts, scope: 'source' })
@@ -121,7 +118,7 @@ if (FIX_SOURCE) {
     )
   }
   console.log(JSON.stringify({ mode: 'fix-source', ...facts }))
-  console.log(`entry doc version fields synced: ${path.relative(root, readmePath)}, ${path.relative(root, agentsPath)}`)
+  console.log(`entry doc version fields synced: ${path.relative(root, readmePath)}`)
 } else {
   /**
    * 命令表的真实公开形状以 `dp schema` 为准。
@@ -186,18 +183,15 @@ if (FIX_SOURCE) {
   }
 
   let readme = fs.readFileSync(readmePath, 'utf8')
-  let agents = fs.readFileSync(agentsPath, 'utf8')
 
   if (FIX_ALL) {
-    const fixed = applyFactsToDocs({ readme, agents, facts })
+    const fixed = applyFactsToDocs({ readme, facts })
     readme = fixed.readme
-    agents = fixed.agents
     for (const item of fixed.changed) console.log(`  改写 ${item}`)
     if (fixed.changed.some((item) => item.startsWith('README.md'))) fs.writeFileSync(readmePath, readme)
-    if (fixed.changed.some((item) => item.startsWith('AGENTS.md'))) fs.writeFileSync(agentsPath, agents)
   }
 
-  const problems = checkDocFacts({ readme, agents, facts })
+  const problems = checkDocFacts({ readme, facts })
   if (problems.length) {
     throw new Error(
       '入口文档里的当前态事实与运行时事实不一致（改数字没用，得让它跟事实同源；`--fix` 可按事实改写）：\n' +
