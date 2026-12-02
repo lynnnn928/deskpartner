@@ -10,13 +10,29 @@ interface FloatBallCoreProps {
   onDoubleClick: () => void
   onContextMenu: (e: React.MouseEvent) => void
   hasUnread?: boolean
+  /**
+   * 计时中球心要显示的那串时间（null = 没在计时，回到图标）
+   *
+   * 为什么不在这里自己读计时状态：这个组件只管"球长什么样"，
+   * 计时归 EdgeHide 那一层管（它同时还要管菜单与悬停图标）。
+   */
+  clockLabel?: string | null
+  /**
+   * 暂停中：球体压暗一档
+   *
+   * 计时暂停时数字会停住，但"停住"和"卡住了"在屏幕上是同一个样子 ——
+   * 整颗球暗下来才一眼看得出是它自己停的。
+   */
+  dimmed?: boolean
 }
 
 export const FloatBallCore: React.FC<FloatBallCoreProps> = ({
   onClick,
   onDoubleClick,
   onContextMenu,
-  hasUnread = false
+  hasUnread = false,
+  clockLabel = null,
+  dimmed = false
 }) => {
   const { settings } = useSettingsStore()
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -67,7 +83,8 @@ export const FloatBallCore: React.FC<FloatBallCoreProps> = ({
         width: size,
         height: size,
         // 严格使用用户设定值（默认 1 = 完全不透明），悬停反馈交给缩放与阴影
-        opacity,
+        // 暂停中再压一档：见 dimmed
+        opacity: dimmed ? opacity * 0.6 : opacity,
         // 球体主色由设置项驱动
         // null = 跟随全局强调色（2026-09-25）
         backgroundColor: settings.floatBallColor ?? 'var(--color-accent)'
@@ -80,18 +97,34 @@ export const FloatBallCore: React.FC<FloatBallCoreProps> = ({
       {/* 光晕 */}
       {hasUnread && settings.floatBallShowGlow && <GlowEffect />}
 
-      {/* 中央图标：品牌 D 笑脸（白色版，衬在品牌蓝球体上） */}
-      {settings.floatBallShowIcon && (
-        <img
-          src={settings.appIcon || logoWhite}
-          alt=""
-          draggable={false}
-          style={{ width: size * 0.82, height: size * 0.82 }}
-          className={cn(
-            'pointer-events-none select-none',
-            settings.appIcon && 'rounded-full object-contain bg-white'
-          )}
-        />
+      {/*
+        中央内容：计时中显示时间，平时显示图标（两者在 48px 的球里放不下，只能二选一）。
+
+        字号只能跟着球径走（球是用户可调的，36–64px），所以这里是行内值 ——
+        与上面那个图标同一个做法。`tabular-nums` 不是装饰：数字不等宽时，
+        秒数每跳一下整串都会左右抖。
+      */}
+      {clockLabel ? (
+        <span
+          data-testid="float-ball-clock"
+          className="pointer-events-none select-none text-white font-medium tabular-nums leading-none"
+          style={{ fontSize: Math.round(size * 0.28) }}
+        >
+          {clockLabel}
+        </span>
+      ) : (
+        settings.floatBallShowIcon && (
+          <img
+            src={settings.appIcon || logoWhite}
+            alt=""
+            draggable={false}
+            style={{ width: size * 0.82, height: size * 0.82 }}
+            className={cn(
+              'pointer-events-none select-none',
+              settings.appIcon && 'rounded-full object-contain bg-white'
+            )}
+          />
+        )
       )}
 
       {/* 未读红点 */}

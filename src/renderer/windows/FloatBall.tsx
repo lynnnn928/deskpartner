@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { EdgeHide } from '../components/float-ball/EdgeHide'
 import { useTodoStore } from '../stores/todo.store'
 import { useSettingsStore } from '../stores/settings.store'
-import { invoke } from '../lib/ipc-client'
+import { invoke, on } from '../lib/ipc-client'
+import { usePomodoroStore } from '../stores/pomodoro.store'
 import { countAwaitingApproval } from '../lib/grant-state'
 
 /** 悬浮球窗口入口 */
@@ -38,6 +39,19 @@ const FloatBall: React.FC = () => {
   const handleShowSettings = useCallback(() => {
     invoke('window:showSettings')
   }, [])
+
+  /**
+   * 番茄钟开始（卡 32fd35f1）
+   *
+   * 番茄钟窗口是另一个渲染进程，它读不到这里的 store，所以命令走主进程转一手。
+   * 状态的家留在这一边：显示时间的球在这里，它也是唯一常驻的那个窗口。
+   */
+  const startPomodoro = usePomodoroStore((s) => s.start)
+  useEffect(() => {
+    return on('event:pomodoroStart', (payload) => {
+      startPomodoro(payload.mode, payload.minutes)
+    })
+  }, [startPomodoro])
 
   /** 退出应用，而不是只关掉悬浮球窗口 */
   const handleQuit = useCallback(() => {

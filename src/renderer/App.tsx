@@ -4,6 +4,7 @@ import Panel from './windows/Panel'
 import QuickAdd from './windows/QuickAdd'
 import Kanban from './windows/Kanban'
 import ReminderBanner from './windows/ReminderBanner'
+import PomodoroDialog from './windows/PomodoroDialog'
 import { useTheme } from './hooks/useTheme'
 import { useTodoStore } from './stores/todo.store'
 import { useCategoryStore } from './stores/category.store'
@@ -31,6 +32,9 @@ const WindowRouter: React.FC = () => {
     /** 顶部提醒横幅：待办提醒从屏幕上方弹出（红底警示），替代系统通知 */
     case 'reminder-banner':
       return <ReminderBanner />
+    /** 番茄钟（卡 32fd35f1）：自己一个窗口，因为它要拿键盘焦点 */
+    case 'pomodoro':
+      return <PomodoroDialog />
     default:
       return <FloatBall />
   }

@@ -52,6 +52,18 @@ function ipcOk<T>(data: T): { ok: true; data: T } {
   return { ok: true, data }
 }
 
+/**
+ * 番茄钟窗口的尺寸（卡 32fd35f1）
+ *
+ * 宽固定、高由渲染层量完回报（正向计时少一行时长）—— 见 fitPomodoroDialog。
+ * 初值取"倒计时那一档"，第一帧量完就会被改准。
+ */
+const POMODORO_DIALOG_WIDTH = 296
+const POMODORO_DIALOG_HEIGHT = 212
+const POMODORO_DIALOG_MIN_HEIGHT = 140
+/** 卡片外围留给阴影的余量，与渲染层的 p-2 同值（多出来的透明区会吃鼠标） */
+const POMODORO_CARD_MARGIN = 8
+
 /** 窗口管理器：管理所有 BrowserWindow 实例 */
 export class WindowManager {
   private floatBallWin: BrowserWindow | null = null
@@ -60,6 +72,8 @@ export class WindowManager {
   private kanbanWin: BrowserWindow | null = null
   /** 顶部提醒横幅（1.0.34 起替代 Windows 系统通知：位置与底色要自己说了算） */
   private reminderWin: BrowserWindow | null = null
+  /** 番茄钟窗口（卡 32fd35f1）：要拿键盘焦点，所以不能画在悬浮球窗口里 */
+  private pomodoroWin: BrowserWindow | null = null
 
   /** 当前新增弹窗正在编辑的待办 ID；null 表示新增模式 */
   private quickAddTodoId: string | null = null
@@ -288,6 +302,110 @@ export class WindowManager {
     })
 
     this.bringToFront(this.panelWin)
+  }
+
+  /**
+   * 番茄钟窗口（卡 32fd35f1）
+   *
+   * 为什么是独立窗口：悬浮球窗口设了 `focusable: false`（见
+   * createFloatBallWindow），它拿不到键盘焦点 —— 拖动条推不动、光标进不去。
+   * 与悬浮面板同一条理由，所以形态也跟着面板走：贴在球的屏幕内侧、
+   * 失焦即收（桌面上的置顶窗口留久了会挡住下面的东西）、收起用 hide()。
+   */
+  showPomodoro(anchor?: { x: number; y: number }): void {
+    if (this.pomodoroWin && !this.pomodoroWin.isDestroyed()) {
+      this.positionPomodoro(this.pomodoroWin, POMODORO_DIALOG_WIDTH, POMODORO_DIALOG_HEIGHT, anchor)
+      this.pomodoroWin.show()
+      this.bringToFront(this.pomodoroWin)
+      return
+    }
+
+    this.pomodoroWin = new BrowserWindow({
+      width: POMODORO_DIALOG_WIDTH,
+      height: POMODORO_DIALOG_HEIGHT,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      // 先隐藏：窗口默认落在屏幕左上角，show 之前会闪一下（与面板一致）
+      show: false,
+      icon: this.resolveWindowIcon(),
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'),
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    })
+
+    this.positionPomodoro(this.pomodoroWin, POMODORO_DIALOG_WIDTH, POMODORO_DIALOG_HEIGHT, anchor)
+    this.loadRoute(this.pomodoroWin, '/pomodoro')
+    this.pomodoroWin.show()
+
+    this.pomodoroWin.on('blur', () => this.hidePomodoro())
+    this.pomodoroWin.on('closed', () => {
+      this.pomodoroWin = null
+    })
+
+    this.bringToFront(this.pomodoroWin)
+  }
+
+  /** 收起番茄钟窗口（hide 不是 close：下次打开不必重建整个窗口） */
+  hidePomodoro(): void {
+    if (this.pomodoroWin && !this.pomodoroWin.isDestroyed() && this.pomodoroWin.isVisible()) {
+      this.pomodoroWin.hide()
+    }
+  }
+
+  /**
+   * 番茄钟窗口按内容高度自适应
+   *
+   * 正向计时少一行时长，卡片就矮一截。高度由渲染层量（它才知道自己多高），
+   * 这里只负责加上阴影余量并夹在屏幕内。
+   */
+  fitPomodoroDialog(height: number): void {
+    const win = this.pomodoroWin
+    if (!win || win.isDestroyed()) return
+    if (!Number.isFinite(height)) return
+
+    const { height: screenH } = screen.getPrimaryDisplay().workAreaSize
+    const next = Math.min(
+      Math.max(Math.round(height) + POMODORO_CARD_MARGIN * 2, POMODORO_DIALOG_MIN_HEIGHT),
+      Math.max(POMODORO_DIALOG_MIN_HEIGHT, screenH - 48)
+    )
+
+    const bounds = win.getBounds()
+    if (bounds.height === next) return
+    win.setBounds({ ...bounds, height: next })
+  }
+
+  /** 把番茄钟窗口摆到悬浮球旁边；与面板同一套规则（放不下就往屏幕内收） */
+  private positionPomodoro(
+    win: BrowserWindow,
+    w: number,
+    h: number,
+    anchor?: { x: number; y: number }
+  ): void {
+    const area = screen.getPrimaryDisplay().workArea
+    let x: number
+    let y: number
+
+    if (anchor) {
+      x = anchor.x - w - 12
+      if (x < area.x) x = anchor.x + 60 + 12
+      y = anchor.y - 40
+    } else {
+      x = area.x + area.width - w - 16
+      y = area.y + 80
+    }
+
+    win.setBounds({
+      x: Math.min(Math.max(x, area.x), area.x + area.width - w),
+      y: Math.min(Math.max(y, area.y), area.y + area.height - h),
+      width: w,
+      height: h
+    })
   }
 
   /** 隐藏悬浮面板 */
@@ -916,6 +1034,42 @@ export class WindowManager {
       return ipcOk(undefined)
     })
 
+    ipcMain.handle('window:showPomodoro', (_e, payload?: { anchor?: { x: number; y: number } }) => {
+      this.showPomodoro(payload?.anchor)
+      return ipcOk(undefined)
+    })
+
+    ipcMain.handle('window:hidePomodoro', () => {
+      this.hidePomodoro()
+      return ipcOk(undefined)
+    })
+
+    ipcMain.handle('window:fitPomodoroDialog', (_e, { height }: { height: number }) => {
+      this.fitPomodoroDialog(height)
+      return ipcOk(undefined)
+    })
+
+    /**
+     * 计时开始（番茄钟窗口发起）
+     *
+     * 计时的家在悬浮球窗口（它才是显示时间、也是唯一常驻的那一个），
+     * 所以这里只转一手：关掉弹窗，把命令推给球窗口。
+     * 分钟数不在这里夹：夹的口径只有一处（lib/pomodoro.ts 的 clampMinutes），
+     * 两处各夹一遍迟早会漂出两种边界。
+     */
+    ipcMain.handle('pomodoro:start', (_e, payload?: { mode?: string; minutes?: number }) => {
+      const mode = payload?.mode === 'stopwatch' ? 'stopwatch' : 'countdown'
+      this.hidePomodoro()
+      const ball = this.floatBallWin
+      if (ball && !ball.isDestroyed()) {
+        ball.webContents.send('event:pomodoroStart', {
+          mode,
+          minutes: Number(payload?.minutes)
+        })
+      }
+      return ipcOk(undefined)
+    })
+
     ipcMain.handle('window:showKanban', (_e, input?: { view?: string }) => {
       this.showKanban(input?.view)
       return ipcOk(undefined)
@@ -1006,6 +1160,7 @@ export class WindowManager {
       this.panelWin,
       this.quickAddWin,
       this.reminderWin,
+      this.pomodoroWin,
       this.floatBallWin
     ]
     for (const win of windows) {

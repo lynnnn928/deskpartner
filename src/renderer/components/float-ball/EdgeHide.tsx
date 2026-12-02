@@ -2,6 +2,10 @@ import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { FloatBallCore } from './FloatBallCore'
 import { DropdownMenu, DropdownMenuItem } from '../ui/DropdownMenu'
 import { Icon } from '../ui/Icon'
+import { cn } from '../../lib/utils'
+import { PomodoroControls } from './PomodoroControls'
+import { usePomodoroStore } from '../../stores/pomodoro.store'
+import { clockLabel, isPaused } from '../../lib/pomodoro'
 
 interface EdgeHideProps {
   /** 左键单击：开/收快速面板（唯一入口） */
@@ -51,6 +55,15 @@ export const EdgeHide: React.FC<EdgeHideProps> = ({
   const pendingPos = useRef<{ x: number; y: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  /**
+   * 鼠标是否在球上（含那两个悬停图标）
+   *
+   * 由下面那两个原生 mouseenter/mouseleave 回填。计时中的「暂停／结束」
+   * 只在鼠标过来时出现，而它们挂在球的外侧，所以这件事必须在
+   * **整个容器**的进出上判，不能只看球本身。
+   */
+  const [hovered, setHovered] = useState(false)
+
   /** 位移超过该像素数才算拖动，避免手抖把单击吃掉 */
   const DRAG_THRESHOLD = 4
 
@@ -74,9 +87,12 @@ export const EdgeHide: React.FC<EdgeHideProps> = ({
     if (!ballEl) return
 
     const handleEnter = () => {
+      setHovered(true)
       window.api.invoke('window:setIgnoreMouseEvents', { ignore: false })
     }
     const handleLeave = () => {
+      // 悬停态先收：菜单开着时也要收，否则那两个图标会一直挂在球边上
+      setHovered(false)
       /**
        * 菜单开着时**不能**恢复穿透。
        *
@@ -207,6 +223,45 @@ export const EdgeHide: React.FC<EdgeHideProps> = ({
     window.api.invoke('window:setIgnoreMouseEvents', { ignore: !inside })
   }, [])
 
+  /**
+   * 计时（卡 32fd35f1）
+   *
+   * 计时器只存起点（见 lib/pomodoro.ts），所以这里只要一个"每半秒问一次
+   * 现在几点"的心跳，把球上那串数字重算一遍。用 500ms 而不是 1000ms：
+   * 显示本来就与真实时间对齐，心跳只决定它多久更新一次，短一点肉眼更顺。
+   */
+  const pomodoro = usePomodoroStore((s) => s.pomodoro)
+  const pausePomodoro = usePomodoroStore((s) => s.pause)
+  const resumePomodoro = usePomodoroStore((s) => s.resume)
+  const stopPomodoro = usePomodoroStore((s) => s.stop)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    // 起点一变先对齐一次：不重取的话，这一帧会拿挂载那一刻的旧 now 去算
+    setNow(Date.now())
+    if (!pomodoro || pomodoro.pausedAt !== null) return
+    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [pomodoro])
+
+  /**
+   * 计时一停就把鼠标穿透还回去
+   *
+   * 「结束」是把鼠标从球上点走的：控件随即卸载，而它当时正在指针底下。
+   * 万一浏览器没补发那次 mouseleave，铺满整个屏幕的球窗口就会一直不穿透 ——
+   * 整块屏幕点不动。这一句给那条路兜底。
+   */
+  useEffect(() => {
+    if (pomodoro) return
+    if (menuOpenRef.current) return
+    const inside = containerRef.current?.matches(':hover') ?? false
+    window.api.invoke('window:setIgnoreMouseEvents', { ignore: !inside })
+  }, [pomodoro])
+
+  const pomodoroPaused = pomodoro ? isPaused(pomodoro) : false
+  /** 图标摆在球的哪一侧：贴着屏幕内侧那一侧，与面板同一套判断 */
+  const controlsSide = position.x >= window.screen.width / 2 ? 'left' : 'right'
+
   return (
     <div
       ref={containerRef}
@@ -250,10 +305,27 @@ export const EdgeHide: React.FC<EdgeHideProps> = ({
               onDoubleClick={swallowDrag(onDoubleClick)}
               onContextMenu={handleContextMenu}
               hasUnread={hasUnread}
+              clockLabel={pomodoro ? clockLabel(pomodoro, now) : null}
+              dimmed={pomodoroPaused}
             />
           </div>
         }
       >
+        {/*
+          计时中这一项不出现：那时控制权已经在球的悬停图标上，
+          同一个目的地不留两个入口（与"面板只留左键"同一条原则）。
+        */}
+        {!pomodoro && (
+          <DropdownMenuItem
+            onClick={() => {
+              window.api.invoke('window:showPomodoro', { anchor: anchorRef.current })
+            }}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Icon name="clock" size={14} /> 番茄钟
+            </span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={onShowKanban}>
           <span className="inline-flex items-center gap-2"><Icon name="layoutBoard" size={14} /> 打开看板</span>
         </DropdownMenuItem>
@@ -264,6 +336,30 @@ export const EdgeHide: React.FC<EdgeHideProps> = ({
           <span className="inline-flex items-center gap-2"><Icon name="logOut" size={14} /> 退出</span>
         </DropdownMenuItem>
       </DropdownMenu>
+
+      {/*
+        计时中的两个控制图标：贴着球的屏幕内侧（球通常靠右，所以往左摆）。
+
+        这里**一直渲染**、只切透明度：鼠标从球挪过来的那一瞬不能把它卸掉，
+        否则点到一半图标就没了。中间那 8px 空隙由控件自己的内边距补上
+        —— 见 PomodoroControls 的说明。
+      */}
+      {pomodoro && (
+        <div
+          className={cn(
+            'absolute top-1/2 -translate-y-1/2',
+            controlsSide === 'left' ? 'right-full' : 'left-full'
+          )}
+        >
+          <PomodoroControls
+            side={controlsSide}
+            paused={pomodoroPaused}
+            visible={hovered}
+            onTogglePause={pomodoroPaused ? resumePomodoro : pausePomodoro}
+            onStop={stopPomodoro}
+          />
+        </div>
+      )}
     </div>
   )
 }

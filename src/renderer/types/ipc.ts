@@ -382,6 +382,29 @@ export interface IPCChannels {
   'window:showPanel': { input: { anchor?: { x: number; y: number } }; result: void }
   'window:hidePanel': { input: void; result: void }
   /**
+   * 番茄钟窗口（卡 32fd35f1）
+   *
+   * 它必须是**自己**能聚焦的窗口：悬浮球窗口设了 focusable:false，
+   * 拖动条、方向键在它里面一律收不到键盘。anchor 是悬浮球的屏幕坐标，
+   * 窗口据此贴到球的屏幕内侧。
+   */
+  'window:showPomodoro': { input: { anchor?: { x: number; y: number } }; result: void }
+  'window:hidePomodoro': { input: void; result: void }
+  /**
+   * 番茄钟窗口按内容高度自适应（正向计时少一行时长）
+   *
+   * 与 fitReminderBanner 同一条理由：窗口是透明的，但透明区照样吃鼠标，
+   * 猜一个"够大的固定高度"会在没人察觉的情况下挡住下面的窗口。
+   */
+  'window:fitPomodoroDialog': { input: { height: number }; result: void }
+  /**
+   * 开始计时（由番茄钟窗口发起）
+   *
+   * 计时的家在悬浮球窗口 —— 它才是显示时间、也是唯一常驻的那一个。
+   * 所以这条命令只到主进程转一手：关掉弹窗，再向球窗口推 event:pomodoroStart。
+   */
+  'pomodoro:start': { input: { mode: 'countdown' | 'stopwatch'; minutes: number }; result: void }
+  /**
    * 1.0.48：设置/统计独立窗口退役，通道保留做语义映射——
    * section='agent-approval' 落用户页，其余落设置视图；showStats 落统计视图。
    */
@@ -574,6 +597,11 @@ export interface IPCChannels {
   'event:reminderTriggered': {
     input: void
     result: { todoId: string; title: string; categoryName: string }
+  }
+  /** 番茄钟开始（主进程→悬浮球窗口，见 pomodoro:start） */
+  'event:pomodoroStart': {
+    input: void
+    result: { mode: 'countdown' | 'stopwatch'; minutes: number }
   }
   'event:dataChanged': {
     input: void

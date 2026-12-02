@@ -86,6 +86,8 @@ const ICON_PATHS = {
       <rect x="6" y="4" width="4" height="16" rx="1" />
     </>
   ),
+  /** 继续（计时暂停后的那一半，卡 32fd35f1） */
+  play: <path d="M6 4l14 8-14 8z" />,
   /** 打勾（上手清单已完成项） */
   check: (
     <>
