@@ -145,9 +145,8 @@
     "npmRebuild": true,
     "publish": [
       {
-        "provider": "github",
-        "owner": "lynnnn928",
-        "repo": "deskpartner"
+        "provider": "generic",
+        "url": "https://github.com/lynnnn928/deskpartner/releases/latest/download"
       }
     ]
   },

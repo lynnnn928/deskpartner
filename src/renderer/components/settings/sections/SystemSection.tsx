@@ -364,9 +364,32 @@ export const SystemSection: React.FC = () => {
           )}
           {updateState?.status === 'error' && updateState.errorMessage && (
             <span className="text-caption text-danger" title={updateState.errorMessage}>
-              {/* 检查失败与下载失败是两件事，别都说成"检查失败"（卡 `99870984`）：主进程给下载错误加了「下载更新失败：」前缀 */}
-              {updateState.errorMessage.includes('下载') ? '下载失败' : '检查失败'}
+              {/*
+                检查失败与下载失败是两件事，别都说成"检查失败"（卡 `99870984`）：主进程给下载
+                错误加了「下载更新失败：」前缀。判据用 startsWith 而不是 includes('下载') ——
+                卡 `18d53545` 给检查失败补了「可到官网手动获取安装包」的措辞，includes 会把那句误判成下载失败。
+              */}
+              {updateState.errorMessage.startsWith('下载更新失败：') ? '下载失败' : '检查失败'}
             </span>
+          )}
+          {/*
+            失败要有出路（卡 `18d53545`）：连不上更新源时，用户手里得有一个能点的东西，
+            而不是只有一句错误码。官网是唯一稳定的出口（Releases 页也在它上面）。
+          */}
+          {updateState?.status === 'error' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="update-fallback-btn"
+              className="border border-border bg-surface-subtle hover:bg-surface-muted px-2.5 text-text-primary cursor-pointer"
+              onClick={() =>
+                void invoke('app:openExternal', { url: 'https://lynnnn928.github.io/deskpartner/' }).catch(
+                  () => undefined
+                )
+              }
+            >
+              去官网手动获取 ↗
+            </Button>
           )}
         </div>
       </Row>

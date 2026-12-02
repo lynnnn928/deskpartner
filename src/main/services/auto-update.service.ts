@@ -12,6 +12,23 @@ import { downloadWithResume } from './resumable-download'
 
 const { NsisUpdater } = electronUpdater
 
+/**
+ * 默认更新源：**一跳**
+ *
+ * 原来是 electron-builder 的 `github` provider，两跳 —— 先从 `api.github.com` 取 release，
+ * 再从 `github.com` 下 `latest.yml`。第一跳那个域名不受本机 hosts 固定块保护
+ * （块里只有 `github.com`），DNS 给出被封的 IP 时就是 `net::ERR_CONNECTION_TIMED_OUT`，
+ * 而界面只会说一句「检查失败」（卡 `18d53545` 的现场）。
+ *
+ * 换成 generic provider + GitHub 的稳定别名 `/releases/latest/download`：少一跳、
+ * 少一个不可控域名，检查耗时也从 ~7 秒降到 ~5 秒。界面只读 `latest.yml` 里的
+ * `version` / `releaseDate`，API 那一跳本来就不产出任何界面用得上的东西。
+ *
+ * ⚠️ 改这个值要**同时**改 `package.json` 的 `build.publish`（打包版读的是
+ * electron-builder 生成的 `app-update.yml`）；两处相等由用例钉着，别只改一处。
+ */
+export const DEFAULT_FEED_URL = 'https://github.com/lynnnn928/deskpartner/releases/latest/download'
+
 type UpdaterDownloadOptions = Parameters<ElectronHttpExecutor['download']>[2]
 
 /** 单次尝试里多久没收到数据就断开重连（卡 `0ec0703b`） */
@@ -30,6 +47,30 @@ function safeAppVersion(): string {
   } catch {
     return '0.0.0'
   }
+}
+
+/**
+ * 把网络层的原始错误翻成人话（卡 `18d53545`）
+ *
+ * 界面此前原样显示 `net::ERR_CONNECTION_TIMED_OUT` —— 那是 Chromium 的错误码，
+ * 对人既不可读、也不指出下一步。原始错误不丢：日志里留着，界面 tooltip 也照旧显示原文。
+ *
+ * 超时那条**必须保留「超时」二字**：它是对用户最有信息量的一档
+ * （"等一下再试"与"这条路根本不通"是两种处境），也是既有用例断的判据。
+ */
+function humanizeCheckError(message: string): string {
+  const tail = '可到官网手动获取安装包'
+  if (
+    /ERR_CONNECTION|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ETIMEDOUT|ENOTFOUND|ECONNREFUSED|ECONNRESET/.test(
+      message
+    )
+  ) {
+    return `连不上更新源（网络不通或被拦截），${tail}`
+  }
+  if (/连接更新源超时/.test(message)) {
+    return `连不上更新源（等待超时），${tail}`
+  }
+  return message
 }
 
 /**
@@ -106,9 +147,13 @@ export class AutoUpdateService {
     if (this.updater) return this.updater
 
     const feedOverride = process.env.DESKPARTNER_UPDATE_FEED_URL?.trim()
-    const options = feedOverride
-      ? { provider: 'generic' as const, url: feedOverride }
-      : { provider: 'github' as const, owner: 'lynnnn928', repo: 'deskpartner' }
+    /**
+     * 一律 generic：没给自定义源时用默认那个一跳地址（见 DEFAULT_FEED_URL）。
+     *
+     * ⚠️ 这里必须**显式**给出 provider，不能指望 `app-update.yml`：`setFeedURL()`
+     * 一旦被调用就盖过配置文件里的 provider（electron-updater 内部直接建 client）。
+     */
+    const options = { provider: 'generic' as const, url: feedOverride || DEFAULT_FEED_URL }
 
     /**
      * 更新缓存根目录（默认 `%TEMP%/desk-partner-updater-cache`）
@@ -128,7 +173,7 @@ export class AutoUpdateService {
       cfgPath = path.join(cacheDir, 'app-update.yml')
       fs.writeFileSync(
         cfgPath,
-        'provider: github\nowner: lynnnn928\nrepo: deskpartner\nupdaterCacheDirName: desk-partner-updater\n',
+        `provider: generic\nurl: ${DEFAULT_FEED_URL}\nupdaterCacheDirName: desk-partner-updater\n`,
         'utf8'
       )
     }
@@ -312,20 +357,33 @@ export class AutoUpdateService {
       }
 
       let timer: ReturnType<typeof setTimeout> | null = null
+      const startedAt = Date.now()
+      /**
+       * 检查这一跳以前**一行日志都没有**（卡 `18d53545`）：2026-12-02 的现场只拿到
+       * 界面上一句 `net::ERR_CONNECTION_TIMED_OUT`，是哪一跳、等了多久全靠推断。
+       * 源与耗时打出来，"偶发"才有下一次的对照。
+       */
+      console.log(`[Update] 检查更新（源：${feedOverride || DEFAULT_FEED_URL}）`)
       try {
         await Promise.race([
           updater.checkForUpdates(),
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(() => {
-              reject(new Error('连接更新源超时，请稍后重试'))
+              reject(new Error(`连接更新源超时（${Math.round(timeoutMs / 1000)}s），请稍后重试`))
             }, timeoutMs)
           })
         ])
+        console.log(
+          `[Update] 检查更新完成（${Date.now() - startedAt}ms）：${this.state.status}` +
+            (this.state.availableVersion ? ` v${this.state.availableVersion}` : '')
+        )
       } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err)
+        console.warn(`[Update] 检查更新失败（${Date.now() - startedAt}ms）：${raw}`)
         this.state = {
           ...this.state,
           status: 'error',
-          errorMessage: err instanceof Error ? err.message : String(err),
+          errorMessage: humanizeCheckError(raw),
           checkedAt: new Date().toISOString()
         }
       } finally {

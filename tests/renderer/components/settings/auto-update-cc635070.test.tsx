@@ -486,11 +486,27 @@ describe('自动更新：设置开关、界面交互与 electron-updater 升级�
     expect(pkg.author).toContain('LiLin')
     expect(pkg.repository?.url).toBe('git+https://github.com/lynnnn928/deskpartner.git')
     expect(pkg.homepage).toBe('https://lynnnn928.github.io/deskpartner/')
+    /**
+     * 更新源是**一跳**的 generic（卡 `18d53545`）
+     *
+     * 原来的 github provider 要先问 `api.github.com`，那个域名不受本机 hosts 固定块保护
+     * （块里只有 `github.com`），DNS 给到被封的 IP 就是 `ERR_CONNECTION_TIMED_OUT`。
+     * 这里的字面量必须与 `auto-update.service.ts` 的 `DEFAULT_FEED_URL` 逐字相同 ——
+     * 打包版读 electron-builder 生成的 `app-update.yml`、代码那边读常量，
+     * 两处漂了就会出现"打包版走一跳、别处走另一跳"。
+     */
     expect(pkg.build?.publish?.[0]).toEqual({
-      provider: 'github',
-      owner: 'lynnnn928',
-      repo: 'deskpartner'
+      provider: 'generic',
+      url: 'https://github.com/lynnnn928/deskpartner/releases/latest/download'
     })
+    const svcSource = fs.readFileSync(
+      path.join(root, 'src/main/services/auto-update.service.ts'),
+      'utf8'
+    )
+    expect(
+      svcSource,
+      'service 里的 DEFAULT_FEED_URL 与 package.json 的 publish.url 必须一致'
+    ).toContain(`DEFAULT_FEED_URL = '${pkg.build.publish[0].url}'`)
 
     for (const rel of [
       '.github/workflows/ci.yml',
@@ -795,6 +811,57 @@ describe('自动更新：设置开关、界面交互与 electron-updater 升级�
       expect(stale.problems.join('; ')).toContain('404') // 含空格即必然 404
     } finally {
       fs.rmSync(tmpDist, { recursive: true, force: true })
+    }
+  })
+
+  /**
+   * 连不上更新源：说人话 + 给出路（卡 `18d53545`）
+   *
+   * 原来界面只有一句「检查失败」，原始错误是 Chromium 的 `net::ERR_CONNECTION_TIMED_OUT`，
+   * 既不可读、也不指出下一步。而"下一步该做什么"是刚需：官网是唯一稳定的出口。
+   */
+  it('11. 检查失败给「去官网手动获取」出口，原始错误仍留在 tooltip 里（18d53545）', async () => {
+    invokeMock.mockImplementation(async (channel: string) => {
+      if (channel === 'app:info') return { version: '1.0.147', dataDir: 'C:/Data/desk-partner' }
+      if (channel === 'app:getUpdateState') {
+        return updateStatus({
+          status: 'error',
+          errorMessage: '连不上更新源（网络不通或被拦截），可到官网手动获取安装包'
+        })
+      }
+      return {}
+    })
+
+    const { getByTestId, getByText } = render(<SystemSection />)
+    await waitFor(() => expect(getByText('检查失败')).toBeTruthy())
+    // 那句提示里有"获取"没有"下载"，不能因此被误判成「下载失败」（判据是前缀，不是 includes）
+    expect(getByText('检查失败').getAttribute('title')).toContain('连不上更新源')
+
+    const link = getByTestId('update-fallback-btn')
+    expect(link.textContent).toContain('去官网手动获取')
+    fireEvent.click(link)
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('app:openExternal', {
+        url: 'https://lynnnn928.github.io/deskpartner/'
+      })
+    )
+  })
+
+  it('11b. 连不上更新源时把错误码翻成人话（超时那一档仍带「超时」）（18d53545）', async () => {
+    isolateUpdateCache()
+    const prevFeed = process.env.DESKPARTNER_UPDATE_FEED_URL
+    // 关着的端口：连接被拒（ECONNREFUSED），走的就是"连不上更新源"那条路
+    process.env.DESKPARTNER_UPDATE_FEED_URL = 'http://127.0.0.1:1'
+    try {
+      const svc = new AutoUpdateService()
+      const res = await svc.checkForUpdates()
+      expect(res.status).toBe('error')
+      expect(res.errorMessage).toContain('连不上更新源')
+      expect(res.errorMessage, '不该把 Chromium / node 的错误码原样端给用户').not.toContain('net::')
+      expect(res.errorMessage).not.toContain('ECONNREFUSED')
+    } finally {
+      if (prevFeed === undefined) delete process.env.DESKPARTNER_UPDATE_FEED_URL
+      else process.env.DESKPARTNER_UPDATE_FEED_URL = prevFeed
     }
   })
 })
