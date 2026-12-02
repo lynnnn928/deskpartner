@@ -85,3 +85,9 @@ node scripts/demo-seed.mjs --data-dir .tmp-check/<名字>/data
 - **先升 `package.json` 的版本号再打包**——版本号是产物的身份，事后再补就对不上了。
 - **打包后跑一遍自证**：`node resources/cli/deskpartner.cjs doctor`。
 - **静默安装路径必须纯 ASCII**：NSIS 的 `/D=` 在中文路径下会字节错乱，生成乱码目录。
+
+## 7. 开发时容易踩的几点
+
+- **改了主进程代码，CLI 行为却没变** → 忘了构建。CLI 真正加载的是 `out/main/index.js`，改完必须跑 `npm run build`。
+- **GUI 在跑时，CLI 默认走命名管道连上正在运行的那个实例**，于是它用的是那一个进程里的代码，而不是你刚改的。验证未安装的本地新代码请加 `DESKPARTNER_NO_PIPE=1`，强制走无头通道。
+- **`npm test` 卡在原生模块切换阶段** → 多半是开发版 Electron 还在运行、锁着 `better_sqlite3.node`。先关掉开发版实例再测。
