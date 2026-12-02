@@ -185,7 +185,25 @@ const ATTACH_COMMENT = '验收截图贴在这儿：第 12 期导出的五段章�
 const HUMAN_COMMENT =
   '时间轴对上了，21:04 那段少了一个章节（访谈里换了个话题）。另外导出的文件名请带上期数，不然一堆 timestamp 分不清。'
 
-/** 接手说明：会被 agent 提议改写，审批页那条记录就是它 */
+/** 接手说明的第一版（早期的样子）——只为了让"修订历史"里有上一版可回看 */
+const HANDOFF_EARLY = `## 项目目标
+
+做一款自动整理播客音频、提取章节时间轴并导出 Markdown 笔记的桌面小工具。
+
+## 当前进展
+
+刚把第 12 期访谈的转写跑通，章节时间轴还没开始做，导出还是手动整理。
+
+## 下一步
+
+先把章节时间轴的自动提取做出来。`
+
+/**
+ * 接手说明：会被 agent 提议改写，审批页那条记录就是它。
+ *
+ * 除了目标 / 进展 / 下一步，还留一节「已定的取舍」—— 这是"历史决定"的落点：
+ * 新接手的 AI 读完这节就知道哪些做法已经被否过，不用再问人一遍（#2 要拍的就是这个）。
+ */
 const HANDOFF_CURRENT = (short) => `## 项目目标
 
 做一款自动整理播客音频、提取章节时间轴并导出 Markdown 笔记的桌面小工具。
@@ -195,6 +213,12 @@ const HANDOFF_CURRENT = (short) => `## 项目目标
 - 待验收：#${short('timestamp-offset')}（修复长音频导出 Markdown 笔记时时间戳偏移 2 秒的问题）
 - 进行中：#${short('waveform')}（实现音频波形预览组件与双倍速快捷键）
 - 待确认：#${short('chapter-cards')}（提议：自动提取每期播客的时间轴章节与金句卡片）
+
+## 已定的取舍
+
+- 导出只做 Markdown，不做 PDF：PDF 里的时间戳点不动，第 12 期试过一轮就否掉了。
+- 时间基准统一按原始文件换算，不跟播放倍速（#${short('timestamp-offset')} 的取舍，遗留见它的交付说明）。
+- 段落切分用 VAD，不做声纹分离：第 9 期三人对谈上声纹分离反而把同一人切成了两段。
 
 ## 下一步
 
@@ -209,6 +233,13 @@ const HANDOFF_PROPOSAL = (short) => `## 项目目标
 - 已完成：#${short('timestamp-offset')}（长音频导出的时间戳已对齐到毫秒）
 - 待验收：#${short('waveform')}（音频波形预览与双倍速快捷键已全部实现）
 - 待办：#${short('rss-offline')}（补齐 RSS 订阅源离线缓存与断点续传）
+
+## 已定的取舍
+
+- 导出只做 Markdown，不做 PDF：PDF 里的时间戳点不动，第 12 期试过一轮就否掉了。
+- 时间基准统一按原始文件换算，不跟播放倍速（#${short('timestamp-offset')} 的取舍，遗留见它的交付说明）。
+- 段落切分用 VAD，不做声纹分离：第 9 期三人对谈上声纹分离反而把同一人切成了两段。
+- 离线缓存先只做音频本体，转写结果等 #${short('rss-offline')} 落地后再定放哪。
 
 ## 下一步
 
@@ -698,13 +729,22 @@ const ids = await withGui(DATA, argv.cdpPort, async (page) => {
   }
   log(`事项 ${TODOS.length} 条：${TODOS.map((t) => t.status).join(' / ')}`)
 
-  // 接手说明（人写的当前版本；下面 agent 会提一个待采纳的修订）
+  /**
+   * 接手说明（人写的当前版本；下面 agent 会提一个待采纳的修订）
+   *
+   * 写两次：先写一版早期的，再改成当前这版 —— 第二次落库会把前一版记进修订历史。
+   * 只写一次的话「修订历史（0）」是空的，"可回看上一版"这个界面就没得拍。
+   */
   const short = (key) => todoId[key].slice(0, 8)
+  await call('project:update', {
+    id: projectId['独立播客助手'],
+    handoffMarkdown: HANDOFF_EARLY
+  })
   await call('project:update', {
     id: projectId['独立播客助手'],
     handoffMarkdown: HANDOFF_CURRENT(short)
   })
-  log('接手说明已写入（含真实事项短号）')
+  log('接手说明已写入（含真实事项短号；上一版留在修订历史里）')
 
   // ── agent 侧：交付说明 + 带图评论 + 接手说明提议（CLI，真实身份）──
   const bodyFile = (name, body) => {
@@ -768,7 +808,9 @@ writeFileSync(idsFile, JSON.stringify(ids, null, 2))
 console.log(`\n=== 4. 完成 ===`)
 log(`数据目录：${DATA}`)
 log(`事项 id 清单：${resolve(idsFile)}`)
-log(`重拍截图：node outputs/social-146/shoot.mjs --data-dir ${path.relative(process.cwd(), DATA)}`)
+const rel = relative(process.cwd(), DATA)
+log(`重拍社媒图：node outputs/social-146/1x1-full/shoot-full.mjs --data-dir ${rel}`)
+log(`重拍 9 篇素材：node outputs/shots-9/shoot-shots9.mjs --data-dir ${rel}`)
 
 if (argv.keepOpen) {
   console.log(`\n--keep-open：再用同一数据目录起实例即可连 CDP ${argv.cdpPort}`)
